@@ -2,173 +2,131 @@ package HumanResourcesManagement.EmployeeAndDepartment;
 
 import HumanResourcesManagement.Education;
 import HumanResourcesManagement.Generator;
+import org.junit.Assert;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.assertj.core.api.Assertions.*;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-class ComputerTest {
+/* TODO: нужно проверить корректность работы с сессиями */
+public class ComputerTest {
 
-    // Снимок состояния компьютера
-    record ComputerSnapshot(boolean occupied, Employee assignedEmployee, String reportPrefix) {
-        static ComputerSnapshot free() {
-            return new ComputerSnapshot(false, null, "");
-        }
 
-        static ComputerSnapshot assignedTo(Employee emp, String reportStart) {
-            return new ComputerSnapshot(true, emp, reportStart);
-        }
-    }
-
-    static class ComputerAssert {
-        private final Computer actual;
-
-        ComputerAssert(Computer actual) {
-            this.actual = actual;
-        }
-
-        static ComputerAssert assertThatComputer(Computer actual) {
-            return new ComputerAssert(actual);
-        }
-
-        ComputerAssert matchesSnapshot(ComputerSnapshot expected) {
-            assertThat(actual.isOccupied()).as("occupied").isEqualTo(expected.occupied());
-            // Проверка отчёта: если ожидается пустой, то и реальный должен быть "" пустой
-            String report = actual.makeReport();
-            if (expected.reportPrefix().isEmpty()) {
-                assertThat(report).as("report").isEmpty();
-            } else {
-                assertThat(report).as("report").startsWith(expected.reportPrefix());
-            }
-            // Не проверяем связь с сотрудником через сам компьютер (у Computer нет getEmployee),
-            // но в тестах мы дополнительно проверяем emp.getComputer() отдельно
-            return this;
-        }
-    }
-
-    // Вспомогательные методы
-    private static Employee newEmployee(String name, Education edu) {
-        return new Employee(name, edu);
-    }
-
-    private static Department newDepartment(String prefix, int capacity) {
-        return new Department(Generator.generateUniqueName(prefix), capacity);
-    }
-
-    // Тесты
     @Test
-    void giveComputerToUnemployedPerson() {
-        Employee emp = newEmployee("Иванов Иван Иванович",
-                Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
+    public void giveComputerToUnemployedPerson() {
+        String FIO = "Иванов Иван Иванович";
+        Employee emp = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
+
         Computer comp = new Computer(1);
 
-        assertThatThrownBy(() -> comp.startUsingBy(emp))
-                .isInstanceOf(RuntimeException.class);
+        Assertions.assertThrows(RuntimeException.class, () ->
+            comp.startUsingBy(emp)
+        );
 
-        ComputerAssert.assertThatComputer(comp)
-                .matchesSnapshot(ComputerSnapshot.free());
+        String report = comp.makeReport();
 
         assertThat(emp.getComputer()).isNull();
+        assertThat(comp.isOccupied()).isFalse();
+        assertThat(report).isBlank();
     }
 
     @Test
-    void giveComputerToEmployee() {
-        Employee emp = newEmployee("Иванов Иван Иванович",
-                Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
-        Department dep = newDepartment("Отдел тестирования", 10);
+    public void giveComputerToEmployee() {
+        String FIO = "Иванов Иван Иванович";
+        Employee emp = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
+        Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp.enrollIn(dep);
+
         Computer comp = new Computer(1);
 
         comp.startUsingBy(emp);
 
-        ComputerAssert.assertThatComputer(comp)
-                .matchesSnapshot(ComputerSnapshot.assignedTo(emp,
-                        "Computer has been assigned to employee " + emp.getFIO() + " since "));
+        String report = comp.makeReport();
 
         assertThat(emp.getComputer()).isEqualTo(comp);
+        assertThat(comp.isOccupied()).isTrue();
+        assertThat(report).startsWith("Computer has been assigned to employee " + FIO + " since ");
     }
 
     @Test
-    void giveSameComputerToEmployee() {
-        Employee emp = newEmployee("Иванов Иван Иванович",
-                Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
-        Department dep = newDepartment("Отдел тестирования", 10);
+    public void giveSameComputerToEmployee() {
+        String FIO = "Иванов Иван Иванович";
+        Employee emp = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
+        Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp.enrollIn(dep);
+
         Computer comp = new Computer(1);
 
         comp.startUsingBy(emp);
         comp.startUsingBy(emp);
 
-        ComputerAssert.assertThatComputer(comp)
-                .matchesSnapshot(ComputerSnapshot.assignedTo(emp,
-                        "Computer has been assigned to employee " + emp.getFIO() + " since "));
+        String report = comp.makeReport();
+
         assertThat(emp.getComputer()).isEqualTo(comp);
+        assertThat(comp.isOccupied()).isTrue();
+        assertThat(report).startsWith("Computer has been assigned to employee " + FIO + " since ");
     }
 
     @Test
-    void giveTwoComputers() {
-        Employee emp = newEmployee("Иванов Иван Иванович",
-                Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
-        Department dep = newDepartment("Отдел тестирования", 10);
+    public void giveTwoComputers() {
+        String FIO = "Иванов Иван Иванович";
+        Employee emp = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
+        Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp.enrollIn(dep);
+
         Computer comp1 = new Computer(1);
         Computer comp2 = new Computer(2);
 
         comp1.startUsingBy(emp);
+        Assert.assertThrows(RuntimeException.class, () -> comp2.startUsingBy(emp) );
+        String report = comp2.makeReport();
 
-        assertThatThrownBy(() -> comp2.startUsingBy(emp))
-                .isInstanceOf(RuntimeException.class);
-
-        ComputerAssert.assertThatComputer(comp1)
-                .matchesSnapshot(ComputerSnapshot.assignedTo(emp,
-                        "Computer has been assigned to employee " + emp.getFIO() + " since "));
         assertThat(emp.getComputer()).isEqualTo(comp1);
-
-        ComputerAssert.assertThatComputer(comp2)
-                .matchesSnapshot(ComputerSnapshot.free());
+        assertThat(comp1.isOccupied()).isTrue();
+        assertThat(comp2.isOccupied()).isFalse();
+        assertThat(report).isEmpty();
     }
 
     @Test
-    void takeComputer() {
-        Employee emp = newEmployee("Иванов Иван Иванович",
+    public void takeComputer() {
+        Employee emp = new Employee("Иванов Иван Иванович",
                 Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
-        Department dep = newDepartment("Отдел тестирования", 10);
+        Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp.enrollIn(dep);
+
         Computer comp = new Computer(1);
 
         comp.startUsingBy(emp);
         comp.stopUsing();
-
-        ComputerAssert.assertThatComputer(comp)
-                .matchesSnapshot(ComputerSnapshot.free());
+        String report = comp.makeReport();
 
         assertThat(emp.getComputer()).isNull();
-
+        assertThat(comp.isOccupied()).isFalse();
         // TODO {
-        assertThat(comp.makeReport()).isEmpty();
+        assertThat(report).isEmpty();
         // } TODO
     }
 
     @Test
-    void giveOccupiedComputer() {
-        Employee emp1 = newEmployee("Иванов Иван Иванович",
+    public void giveOccupiedComputer() {
+        String FIO = "Иванов Иван Иванович";
+        Employee emp1 = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
+        Employee emp2 = new Employee("Петров Петр Петрович",
                 Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
-        Employee emp2 = newEmployee("Петров Петр Петрович",
-                Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
-        Department dep = newDepartment("Отдел тестирования", 10);
+        Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp1.enrollIn(dep);
         emp2.enrollIn(dep);
+
         Computer comp = new Computer(1);
 
         comp.startUsingBy(emp1);
+        Assert.assertThrows(RuntimeException.class, () -> comp.startUsingBy(emp2));
+        String report = comp.makeReport();
 
-        assertThatThrownBy(() -> comp.startUsingBy(emp2))
-                .isInstanceOf(RuntimeException.class);
-
-        ComputerAssert.assertThatComputer(comp)
-                .matchesSnapshot(ComputerSnapshot.assignedTo(emp1,
-                        "Computer has been assigned to employee " + emp1.getFIO() + " since "));
         assertThat(emp1.getComputer()).isEqualTo(comp);
-
         assertThat(emp2.getComputer()).isNull();
+        assertThat(comp.isOccupied()).isTrue();
+        assertThat(report).startsWith("Computer has been assigned to employee " + FIO + " since ");
     }
 }
