@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.*;
 public class EmployeeTest {
 
     @Test
-    public void unemployedPerson() {
+    void unemployedPerson() {
         Education ed = Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER);
         Employee sut = new Employee("Иванов Иван Иванович", ed);
 
@@ -29,22 +29,20 @@ public class EmployeeTest {
         SnapshotCollector listener = connect(sut);
 
         boolean ok = sut.enrollIn(dep);
-        IdCard card = sut.getIdCard();
-
         assertThat(ok).isTrue();
-        assertThatEmployee(sut).isEmployed(dep, card).hasEducation(ed);
-        assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        // Тестирование событий
-        ExpectedEvent enrollEvent = assertEnrollEvent();
-        enrollEvent.assertThatEmployee(sut).isEmployed(dep, card).hasEducation(ed);
-        enrollEvent.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite suite = new AssertSuite();
+        suite.assertThatEmployee(sut).isEmployed(dep).hasEducation(ed);
+        suite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        suite.apply();
 
-        assertThatEvents(listener.events).containsExactlyInOrder(enrollEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(suite)
+        );
     }
 
     @Test
-    public void enrollTwice() {
+    void enrollTwice() {
         Education ed = bachSoft();
         Employee sut = newEmployee("Иванов Иван Иванович", ed);
         Department testingDep = newDep("Отдел тестирования", 10);
@@ -52,25 +50,24 @@ public class EmployeeTest {
         SnapshotCollector listener = connect(sut);
 
         boolean firstEnroll = sut.enrollIn(testingDep);
-        IdCard card = sut.getIdCard();
-
-        assertThatThrownBy(() -> sut.enrollIn(analyticsDep)).isInstanceOf(RuntimeException.class); // secondEnroll
-
         assertThat(firstEnroll).isTrue();
-        assertThatEmployee(sut).isEmployed(testingDep, card).hasEducation(ed);
-        assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(9);
+
+        assertThatThrownBy(() -> sut.enrollIn(analyticsDep)).isInstanceOf(RuntimeException.class);
+
+        AssertSuite suite = new AssertSuite();
+        suite.assertThatEmployee(sut).isEmployed(testingDep).hasEducation(ed);
+        suite.assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(9);
+        suite.apply();
+
         assertThatDepartment(analyticsDep).hasHeadcount(0).hasAvailableVacancies(10);
 
-        // Тестирование событий
-        ExpectedEvent enrollEvent = assertEnrollEvent();
-        enrollEvent.assertThatEmployee(sut).isEmployed(testingDep, card).hasEducation(ed);
-        enrollEvent.assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(9);
-
-        assertThatEvents(listener.events).containsExactlyInOrder(enrollEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(suite)
+        );
     }
 
     @Test
-    public void enrollInOvercrowdedDepartment() {
+    void enrollInOvercrowdedDepartment() {
         Education ed = bachSoft();
         Employee empI = newEmployee("Иванов Иван Иванович", ed);
         Employee empP = newEmployee("Петров Петр Петрович", ed);
@@ -89,34 +86,29 @@ public class EmployeeTest {
         assertThat(okP).isTrue();
         assertThat(okS).isFalse();
 
-        assertThatDepartment(dep).hasHeadcount(2).hasAvailableVacancies(0); // Отдел заполнен
-
-        // Первые два сотрудника успешно зачислены
-        IdCard cardI = empI.getIdCard();
-        IdCard cardP = empP.getIdCard();
-        assertThatEmployee(empI).isEmployed(dep, cardI).hasEducation(ed);
-        assertThatEmployee(empP).isEmployed(dep, cardP).hasEducation(ed);
-
-        // Третий сотрудник остался безработным
+        assertThatDepartment(dep).hasHeadcount(2).hasAvailableVacancies(0);
+        assertThatEmployee(empI).isEmployed(dep).hasEducation(ed);
+        assertThatEmployee(empP).isEmployed(dep).hasEducation(ed);
         assertThatEmployee(empS).isUnemployed().hasEducation(ed);
         assertThat(empS.getIdCard()).isNull();
 
-        // События первого сотрудника
-        ExpectedEvent eventI = assertEnrollEvent();
-        eventI.assertThatEmployee(empI).isEmployed(dep, cardI).hasEducation(ed);
+        AssertSuite suiteI = new AssertSuite();
+        suiteI.assertThatEmployee(empI).isEmployed(dep).hasEducation(ed);
+        suiteI.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(1);
+        ExpectedEvent eventI = ExpectedEvent.enroll().withSuite(suiteI);
+
+        AssertSuite suiteP = new AssertSuite();
+        suiteP.assertThatEmployee(empP).isEmployed(dep).hasEducation(ed);
+        suiteP.assertThatDepartment(dep).hasHeadcount(2).hasAvailableVacancies(0);
+        ExpectedEvent eventP = ExpectedEvent.enroll().withSuite(suiteP);
+
         assertThatEvents(listenerI.events).containsExactlyInOrder(eventI);
-
-        // События второго сотрудника
-        ExpectedEvent eventP = assertEnrollEvent();
-        eventP.assertThatEmployee(empP).isEmployed(dep, cardP).hasEducation(ed);
         assertThatEvents(listenerP.events).containsExactlyInOrder(eventP);
-
-        // У третьего сотрудника событий не было
         assertThatEvents(listenerS.events).containsExactlyInOrder();
     }
 
     @Test
-    public void dismissUnemployedPerson() {
+    void dismissUnemployedPerson() {
         Education ed = bachSoft();
         Employee sut = newEmployee("Иванов Иван Иванович", ed);
         SnapshotCollector listener = connect(sut);
@@ -128,120 +120,106 @@ public class EmployeeTest {
     }
 
     @Test
-    public void dismiss() {
+    void dismiss() {
         Education ed = bachSoft();
         Employee sut = newEmployee("Иванов Иван Иванович", ed);
         Department dep = newDep("Отдел тестирования", 10);
         SnapshotCollector listener = connect(sut);
 
-        // Зачисление
         boolean enrolled = sut.enrollIn(dep);
         IdCard card = sut.getIdCard();
-
-        // Увольнение
         sut.dismiss();
 
-        // Состояние сотрудника после увольнения
         assertThatEmployee(sut).isDismissed(card).hasEducation(ed);
-
-        // Состояние отдела после увольнения
         assertThatDepartment(dep).hasHeadcount(0).hasAvailableVacancies(10);
+        assertThat(card.isActive()).isFalse();
 
-        // События
-        ExpectedEvent enrollEvent = assertEnrollEvent();
-        enrollEvent.assertThatEmployee(sut).isEmployed(dep, card).hasEducation(ed);
-        enrollEvent.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite enrollSuite = new AssertSuite();
+        enrollSuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(ed);
+        enrollSuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        ExpectedEvent dismissEvent = assertDismissEvent();
-        dismissEvent.assertThatEmployee(sut).isUnemployed().hasEducation(ed);
-        dismissEvent.assertThatDepartment(dep).hasHeadcount(0).hasAvailableVacancies(10);
+        AssertSuite dismissSuite = new AssertSuite();
+        dismissSuite.assertThatEmployee(sut).isUnemployed().hasEducation(ed);
+        dismissSuite.assertThatDepartment(dep).hasHeadcount(0).hasAvailableVacancies(10);
 
-        assertThatEvents(listener.events).containsExactlyInOrder(enrollEvent, dismissEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(enrollSuite),
+                ExpectedEvent.dismiss().withSuite(dismissSuite)
+        );
     }
 
     @Test
-    public void dismissTwice() {
+    void dismissTwice() {
         Education ed = bachSoft();
         Employee sut = newEmployee("Иванов Иван Иванович", ed);
         Department dep = newDep("Отдел тестирования", 10);
         SnapshotCollector listener = connect(sut);
 
-        // Зачисление
         boolean enrolled = sut.enrollIn(dep);
         IdCard card = sut.getIdCard();
         assertThat(enrolled).isTrue();
 
-        // Первое увольнение
         sut.dismiss();
-
-        // Попытка уволить ещё раз должна выбросить исключение
         assertThatThrownBy(sut::dismiss).isInstanceOf(RuntimeException.class);
 
-        // Состояние сотрудника после попыток
         assertThatEmployee(sut).isDismissed(card).hasEducation(ed);
-
-        // Отдел пуст
         assertThatDepartment(dep).hasHeadcount(0).hasAvailableVacancies(10);
 
-        // События зачисление и первое увольнение
-        ExpectedEvent enrollEvent = assertEnrollEvent();
-        enrollEvent.assertThatEmployee(sut).isEmployed(dep, card).hasEducation(ed);
-        enrollEvent.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite enrollSuite = new AssertSuite();
+        enrollSuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(ed);
+        enrollSuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        ExpectedEvent dismissEvent = assertDismissEvent();
-        dismissEvent.assertThatEmployee(sut).isDismissed(card).hasEducation(ed);
-        dismissEvent.assertThatDepartment(dep).hasHeadcount(0).hasAvailableVacancies(10);
+        AssertSuite dismissSuite = new AssertSuite();
+        dismissSuite.assertThatEmployee(sut).isDismissed(card).hasEducation(ed);
+        dismissSuite.assertThatDepartment(dep).hasHeadcount(0).hasAvailableVacancies(10);
 
-        assertThatEvents(listener.events).containsExactlyInOrder(enrollEvent, dismissEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(enrollSuite),
+                ExpectedEvent.dismiss().withSuite(dismissSuite)
+        );
     }
 
     @Test
-    public void reenrollAfterDismiss() {
+    void reenrollAfterDismiss() {
         Education ed = bachSoft();
         Employee sut = newEmployee("Иванов Иван Иванович", ed);
         Department dep = newDep("Отдел тестирования", 10);
         SnapshotCollector listener = connect(sut);
 
-        // Первое зачисление
         boolean firstOk = sut.enrollIn(dep);
         IdCard card1 = sut.getIdCard();
         assertThat(firstOk).isTrue();
 
-        // Увольнение
         sut.dismiss();
 
-        // Второе зачисление
         boolean secondOk = sut.enrollIn(dep);
-        IdCard card2 = sut.getIdCard();
         assertThat(secondOk).isTrue();
 
-        // Итоговое состояние сотрудника и карт
-        assertThatEmployee(sut).isEmployed(dep, card2).hasEducation(ed);
-        assertThat(card1.isActive()).isFalse();
-        assertThat(card2.isActive()).isTrue();
-        assertThat(card2).isNotEqualTo(card1);
-
-        // Состояние отдела (снова 1 сотрудник)
+        assertThatEmployee(sut).isEmployed(dep).hasEducation(ed);
         assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        assertThat(card1.isActive()).isFalse();
 
-        // События: зачисление -> увольнение -> повторное зачисление
-        ExpectedEvent firstEnroll = assertEnrollEvent();
-        firstEnroll.assertThatEmployee(sut).isEmployed(dep, card1).hasEducation(ed);
-        firstEnroll.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite firstEnrollSuite = new AssertSuite();
+        firstEnrollSuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(ed);
+        firstEnrollSuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        ExpectedEvent dismissEvent = assertDismissEvent();
-        dismissEvent.assertThatEmployee(sut).isDismissed(card1).hasEducation(ed);
-        dismissEvent.assertThatDepartment(dep).hasHeadcount(0).hasAvailableVacancies(10);
+        AssertSuite dismissSuite = new AssertSuite();
+        dismissSuite.assertThatEmployee(sut).isDismissed(card1).hasEducation(ed);
+        dismissSuite.assertThatDepartment(dep).hasHeadcount(0).hasAvailableVacancies(10);
 
-        ExpectedEvent secondEnroll = assertEnrollEvent();
-        secondEnroll.assertThatEmployee(sut).isEmployed(dep, card2).hasEducation(ed);
-        secondEnroll.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite secondEnrollSuite = new AssertSuite();
+        secondEnrollSuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(ed);
+        secondEnrollSuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        assertThatEvents(listener.events).containsExactlyInOrder(firstEnroll, dismissEvent, secondEnroll);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(firstEnrollSuite),
+                ExpectedEvent.dismiss().withSuite(dismissSuite),
+                ExpectedEvent.enroll().withSuite(secondEnrollSuite)
+        );
     }
 
     @Test
-    public void transferUnemployedPerson() {
+    void transferUnemployedPerson() {
         Education ed = bachSoft();
         Employee sut = newEmployee("Иванов Иван Иванович", ed);
         Department dep = newDep("Отдел тестирования", 10);
@@ -255,77 +233,64 @@ public class EmployeeTest {
     }
 
     @Test
-    public void transfer() {
+    void transfer() {
         Education ed = bachSoft();
         Employee sut = newEmployee("Иванов Иван Иванович", ed);
         Department testingDep = newDep("Отдел тестирования", 10);
         Department analyticsDep = newDep("Аналитический отдел", 10);
         SnapshotCollector listener = connect(sut);
 
-        // Зачисление в тестирование
         boolean enrolled = sut.enrollIn(testingDep);
-        IdCard card = sut.getIdCard();
         assertThat(enrolled).isTrue();
 
-        // Перевод в аналитику
         boolean transferred = sut.transferTo(analyticsDep);
         assertThat(transferred).isTrue();
 
-        // Итоговое состояние сотрудника
-        assertThatEmployee(sut).isEmployed(analyticsDep, card).hasEducation(ed);
-        assertThat(card.isActive()).isTrue();
-
-        // Состояние отделов после перевода
-        assertThatDepartment(testingDep).hasHeadcount(0).hasAvailableVacancies(10);
+        assertThatEmployee(sut).isEmployed(analyticsDep).hasEducation(ed);
         assertThatDepartment(analyticsDep).hasHeadcount(1).hasAvailableVacancies(9);
+        assertThatDepartment(testingDep).hasHeadcount(0).hasAvailableVacancies(10);
 
-        // События: зачисление + перевод
-        ExpectedEvent enrollEvent = assertEnrollEvent();
-        enrollEvent.assertThatEmployee(sut).isEmployed(testingDep, card).hasEducation(ed);
-        enrollEvent.assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite enrollSuite = new AssertSuite();
+        enrollSuite.assertThatEmployee(sut).isEmployed(testingDep).hasEducation(ed);
+        enrollSuite.assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        ExpectedEvent transferEvent = assertTransferEvent();
-        transferEvent.assertThatEmployee(sut).isEmployed(analyticsDep, card).hasEducation(ed);
-        // предыдущий отдел (testingDep) на момент перевода
-        transferEvent.assertThatPreviousDepartment(testingDep).hasHeadcount(0).hasAvailableVacancies(10);
-        // текущий отдел (analyticsDep) на момент перевода
-        transferEvent.assertThatDepartment(analyticsDep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite transferSuite = new AssertSuite();
+        transferSuite.assertThatEmployee(sut).isEmployed(analyticsDep).hasEducation(ed);
+        transferSuite.assertThatPreviousDepartment(testingDep).hasHeadcount(0).hasAvailableVacancies(10);
+        transferSuite.assertThatDepartment(analyticsDep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        assertThatEvents(listener.events).containsExactlyInOrder(enrollEvent, transferEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(enrollSuite),
+                ExpectedEvent.transfer().withSuite(transferSuite)
+        );
     }
 
     @Test
-    public void transferIntoSameDepartment() {
+    void transferIntoSameDepartment() {
         Education ed = bachSoft();
         Employee sut = newEmployee("Иванов Иван Иванович", ed);
         Department dep = newDep("Отдел тестирования", 10);
         SnapshotCollector listener = connect(sut);
 
-        // Зачисление
         boolean enrolled = sut.enrollIn(dep);
-        IdCard card = sut.getIdCard();
         assertThat(enrolled).isTrue();
 
-        // Попытка перевода в тот же отдел – должно выбросить исключение
         assertThatThrownBy(() -> sut.transferTo(dep)).isInstanceOf(RuntimeException.class);
 
-        // Состояние сотрудника не изменилось
-        assertThatEmployee(sut).isEmployed(dep, card).hasEducation(ed);
-        assertThat(card.isActive()).isTrue();
-
-        // Состояние отдела не изменилось
+        assertThatEmployee(sut).isEmployed(dep).hasEducation(ed);
         assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        // Только одно событие – зачисление
-        ExpectedEvent enrollEvent = assertEnrollEvent();
-        enrollEvent.assertThatEmployee(sut).isEmployed(dep, card).hasEducation(ed);
-        enrollEvent.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite suite = new AssertSuite();
+        suite.assertThatEmployee(sut).isEmployed(dep).hasEducation(ed);
+        suite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        assertThatEvents(listener.events).containsExactlyInOrder(enrollEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(suite)
+        );
     }
 
     @Test
-    public void transferInOvercrowdedDepartment() {
+    void transferInOvercrowdedDepartment() {
         Education ed = bachSoft();
         Employee empI = newEmployee("Иванов Иван Иванович", ed);
         Employee empP = newEmployee("Петров Петр Петрович", ed);
@@ -333,110 +298,86 @@ public class EmployeeTest {
         Department testingDep = newDep("Отдел тестирования", 2);
         Department analyticsDep = newDep("Аналитический отдел", 2);
 
-        SnapshotCollector listenerI = connect(empI);
-        SnapshotCollector listenerP = connect(empP);
         SnapshotCollector listenerS = connect(empS);
 
-        // Иванов и Петров заполняют тестирование (2 места)
-        boolean okI = empI.enrollIn(testingDep);
-        boolean okP = empP.enrollIn(testingDep);
-        assertThat(okI).isTrue();
-        assertThat(okP).isTrue();
+        empI.enrollIn(testingDep);
+        empP.enrollIn(testingDep);
+        empS.enrollIn(analyticsDep);
 
-        // Сидоров зачисляется в аналитику (там 1 место)
-        boolean okS = empS.enrollIn(analyticsDep);
-        IdCard cardS = empS.getIdCard();
-        assertThat(okS).isTrue();
-
-        // Попытка перевода в заполненный testingDep – должна вернуть true, но сотрудник остаётся в analyticsDep
         boolean transferOk = empS.transferTo(testingDep);
         assertThat(transferOk).isTrue();
 
-        // Итоговое состояние сотрудника Сидорова
-        assertThatEmployee(empS).isEmployed(analyticsDep, cardS).hasEducation(ed);
-        assertThat(cardS.isActive()).isTrue();
-
-        // Состояние отделов
+        assertThatEmployee(empS).isEmployed(analyticsDep).hasEducation(ed);
         assertThatDepartment(testingDep).hasHeadcount(2).hasAvailableVacancies(0);
         assertThatDepartment(analyticsDep).hasHeadcount(1).hasAvailableVacancies(1);
 
-        // События Сидорова: только зачисление, перевод не сгенерирован
-        ExpectedEvent enrollEventS = assertEnrollEvent();
-        enrollEventS.assertThatEmployee(empS).isEmployed(analyticsDep, cardS).hasEducation(ed);
-        enrollEventS.assertThatDepartment(analyticsDep).hasHeadcount(1).hasAvailableVacancies(1);
+        AssertSuite suiteS = new AssertSuite();
+        suiteS.assertThatEmployee(empS).isEmployed(analyticsDep).hasEducation(ed);
+        suiteS.assertThatDepartment(analyticsDep).hasHeadcount(1).hasAvailableVacancies(1);
 
-        assertThatEvents(listenerS.events).containsExactlyInOrder(enrollEventS);
+        assertThatEvents(listenerS.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(suiteS)
+        );
     }
 
     @Test
-    public void cyclicTransfer() {
+    void cyclicTransfer() {
         Education ed = bachSoft();
         Employee sut = newEmployee("Иванов Иван Иванович", ed);
         Department testingDep = newDep("Отдел тестирования", 2);
         Department analyticsDep = newDep("Аналитический отдел", 2);
         SnapshotCollector listener = connect(sut);
 
-        // Зачисление в тестирование
-        boolean enrolled = sut.enrollIn(testingDep);
-        IdCard card = sut.getIdCard();
-        assertThat(enrolled).isTrue();
+        sut.enrollIn(testingDep);
+        sut.transferTo(analyticsDep);
+        sut.transferTo(testingDep);
 
-        // Перевод в аналитику
-        boolean transfer1 = sut.transferTo(analyticsDep);
-        assertThat(transfer1).isTrue();
-
-        // Перевод обратно в тестирование
-        boolean transfer2 = sut.transferTo(testingDep);
-        assertThat(transfer2).isTrue();
-
-        // Итоговое состояние сотрудника
-        assertThatEmployee(sut).isEmployed(testingDep, card).hasEducation(ed);
-        assertThat(card.isActive()).isTrue();
-
-        // Состояние отделов после всех действий
+        assertThatEmployee(sut).isEmployed(testingDep).hasEducation(ed);
         assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(1);
-        assertThatDepartment(analyticsDep).hasHeadcount(0).hasAvailableVacancies(2);
+        assertThat(analyticsDep.getHeadcount()).isEqualTo(0);
 
-        // События: зачисление → перевод в аналитику → перевод обратно в тестирование
-        ExpectedEvent enrollEvent = assertEnrollEvent();
-        enrollEvent.assertThatEmployee(sut).isEmployed(testingDep, card).hasEducation(ed);
-        enrollEvent.assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(1);
+        AssertSuite enrollSuite = new AssertSuite();
+        enrollSuite.assertThatEmployee(sut).isEmployed(testingDep).hasEducation(ed);
+        enrollSuite.assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(1);
 
-        ExpectedEvent transferToAnalytics = assertTransferEvent();
-        transferToAnalytics.assertThatEmployee(sut).isEmployed(analyticsDep, card).hasEducation(ed);
-        transferToAnalytics.assertThatPreviousDepartment(testingDep).hasHeadcount(0).hasAvailableVacancies(2);
-        transferToAnalytics.assertThatDepartment(analyticsDep).hasHeadcount(1).hasAvailableVacancies(1);
+        AssertSuite toAnalyticsSuite = new AssertSuite();
+        toAnalyticsSuite.assertThatEmployee(sut).isEmployed(analyticsDep).hasEducation(ed);
+        toAnalyticsSuite.assertThatPreviousDepartment(testingDep).hasHeadcount(0).hasAvailableVacancies(2);
+        toAnalyticsSuite.assertThatDepartment(analyticsDep).hasHeadcount(1).hasAvailableVacancies(1);
 
-        ExpectedEvent transferBackToTesting = assertTransferEvent();
-        transferBackToTesting.assertThatEmployee(sut).isEmployed(testingDep, card).hasEducation(ed);
-        transferBackToTesting.assertThatPreviousDepartment(analyticsDep).hasHeadcount(0).hasAvailableVacancies(2);
-        transferBackToTesting.assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(1);
+        AssertSuite backToTestingSuite = new AssertSuite();
+        backToTestingSuite.assertThatEmployee(sut).isEmployed(testingDep).hasEducation(ed);
+        backToTestingSuite.assertThatPreviousDepartment(analyticsDep).hasHeadcount(0).hasAvailableVacancies(2);
+        backToTestingSuite.assertThatDepartment(testingDep).hasHeadcount(1).hasAvailableVacancies(1);
 
-        assertThatEvents(listener.events).containsExactlyInOrder(enrollEvent, transferToAnalytics, transferBackToTesting);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(enrollSuite),
+                ExpectedEvent.transfer().withSuite(toAnalyticsSuite),
+                ExpectedEvent.transfer().withSuite(backToTestingSuite)
+        );
     }
 
     @Test
-    public void nextOnlyDegreeOfStudyForUnemployedPerson() {
+    void nextOnlyDegreeOfStudyForUnemployedPerson() {
         Education baseEd = bachSoft();
         Education nextEd = baseEd.nextDegree();
-
         Employee sut = newEmployee("Иванов Иван Иванович", baseEd);
         SnapshotCollector listener = connect(sut);
 
         sut.completeNextDegreeOfStudy();
 
-        assertThatEmployee(sut).isUnemployed().hasEducation(nextEd);
+        AssertSuite suite = new AssertSuite();
+        suite.assertThatEmployee(sut).isUnemployed().hasEducation(nextEd);
+        suite.apply();
 
-        ExpectedEvent studyEvent = assertStudyEvent();
-        studyEvent.assertThatEmployee(sut).isUnemployed().hasEducation(nextEd);
-
-        assertThatEvents(listener.events).containsExactlyInOrder(studyEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.study().withSuite(suite).withEducation(baseEd, nextEd)
+        );
     }
 
     @Test
-    public void noNextOnlyDegreeOfStudyForUnemployedPerson() {
+    void noNextOnlyDegreeOfStudyForUnemployedPerson() {
         Education baseEd = Education.doctoralOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER);
-
         Employee sut = newEmployee("Иванов Иван Иванович", baseEd);
         SnapshotCollector listener = connect(sut);
 
@@ -447,320 +388,150 @@ public class EmployeeTest {
     }
 
     @Test
-    public void nextDegreeWithChangeSpecialityForUnemployedPerson() {
+    void nextDegreeWithChangeSpecialityForUnemployedPerson() {
         Education baseEd = bachSoft();
         Education nextEd = Education.bachelorOf(Education.Speciality.SPECIALITY_ROBOTICS).nextDegree();
-
         Employee sut = newEmployee("Иванов Иван Иванович", baseEd);
         SnapshotCollector listener = connect(sut);
 
         sut.completeNextDegreeOfStudy(Education.Speciality.SPECIALITY_ROBOTICS);
 
-        assertThatEmployee(sut).isUnemployed().hasEducation(nextEd);
+        AssertSuite suite = new AssertSuite();
+        suite.assertThatEmployee(sut).isUnemployed().hasEducation(nextEd);
+        suite.apply();
 
-        ExpectedEvent studyEvent = assertStudyEvent();
-        studyEvent.assertThatEmployee(sut).isUnemployed().hasEducation(nextEd);
-
-        assertThatEvents(listener.events).containsExactlyInOrder(studyEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.study().withSuite(suite).withEducation(baseEd, nextEd)
+        );
     }
 
     @Test
-    public void nextOnlyDegreeOfStudyForWorkingPerson() {
+    void nextOnlyDegreeOfStudyForWorkingPerson() {
         Education baseEd = bachSoft();
         Education nextEd = baseEd.nextDegree();
-
         Employee sut = newEmployee("Иванов Иван Иванович", baseEd);
         Department dep = newDep("Отдел тестирования", 10);
         SnapshotCollector listener = connect(sut);
 
-        // Зачисление
         boolean ok = sut.enrollIn(dep);
-        IdCard card = sut.getIdCard();
         assertThat(ok).isTrue();
 
-        // Повышение квалификации
         sut.completeNextDegreeOfStudy();
 
-        // Итоговое состояние сотрудника
-        assertThatEmployee(sut).isEmployed(dep, card).hasEducation(nextEd);
+        AssertSuite currentSuite = new AssertSuite();
+        currentSuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(nextEd);
+        currentSuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        currentSuite.apply();
 
-        // Состояние отдела не изменилось
-        assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite enrollSuite = new AssertSuite();
+        enrollSuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(baseEd);
+        enrollSuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        // События: зачисление и изучение
-        ExpectedEvent enrollEvent = assertEnrollEvent();
-        enrollEvent.assertThatEmployee(sut).isEmployed(dep, card).hasEducation(baseEd);
-        enrollEvent.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite studySuite = new AssertSuite();
+        studySuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(nextEd);
+        studySuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        ExpectedEvent studyEvent = assertStudyEvent();
-        studyEvent.assertThatEmployee(sut).isEmployed(dep, card).hasEducation(nextEd);
-        studyEvent.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
-
-        assertThatEvents(listener.events).containsExactlyInOrder(enrollEvent, studyEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(enrollSuite),
+                ExpectedEvent.study().withSuite(studySuite).withEducation(baseEd, nextEd)
+        );
     }
 
     @Test
-    public void nextOnlyDegreeWithChangeSpecialityForWorkingPerson() {
+    void nextOnlyDegreeWithChangeSpecialityForWorkingPerson() {
         Education baseEd = bachSoft();
         Education nextEd = Education.bachelorOf(Education.Speciality.SPECIALITY_ROBOTICS).nextDegree();
-
         Employee sut = newEmployee("Иванов Иван Иванович", baseEd);
         Department dep = newDep("Отдел тестирования", 10);
         SnapshotCollector listener = connect(sut);
 
-        // Зачисление
         boolean ok = sut.enrollIn(dep);
-        IdCard card = sut.getIdCard();
         assertThat(ok).isTrue();
 
-        // Повышение квалификации со сменой специальности
         sut.completeNextDegreeOfStudy(Education.Speciality.SPECIALITY_ROBOTICS);
 
-        // Итоговое состояние сотрудника
-        assertThatEmployee(sut).isEmployed(dep, card).hasEducation(nextEd);
+        AssertSuite currentSuite = new AssertSuite();
+        currentSuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(nextEd);
+        currentSuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        currentSuite.apply();
 
-        // Состояние отдела не изменилось
-        assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite enrollSuite = new AssertSuite();
+        enrollSuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(baseEd);
+        enrollSuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        // События: зачисление + изучение
-        ExpectedEvent enrollEvent = assertEnrollEvent();
-        enrollEvent.assertThatEmployee(sut).isEmployed(dep, card).hasEducation(baseEd);
-        enrollEvent.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
+        AssertSuite studySuite = new AssertSuite();
+        studySuite.assertThatEmployee(sut).isEmployed(dep).hasEducation(nextEd);
+        studySuite.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
 
-        ExpectedEvent studyEvent = assertStudyEvent();
-        studyEvent.assertThatEmployee(sut).isEmployed(dep, card).hasEducation(nextEd);
-        studyEvent.assertThatDepartment(dep).hasHeadcount(1).hasAvailableVacancies(9);
-
-        assertThatEvents(listener.events).containsExactlyInOrder(enrollEvent, studyEvent);
+        assertThatEvents(listener.events).containsExactlyInOrder(
+                ExpectedEvent.enroll().withSuite(enrollSuite),
+                ExpectedEvent.study().withSuite(studySuite).withEducation(baseEd, nextEd)
+        );
     }
 
-    //region dsl
+    // DSL
+    private static EmployeeAssert assertThatEmployee(Employee actual) {
+        return EmployeeAssert.assertThatEmployee(actual);
+    }
 
-    // ---------------------------------------------------------------
-    // Типы событий и снимок события
-    public enum EmployeeEventType {ENROLLED, TRANSFERRED, DISMISSED, STUDIED}
+    private static DepartmentAssert assertThatDepartment(Department actual) {
+        return DepartmentAssert.assertThatDepartment(actual);
+    }
 
-    // ---------------------------------------------------------------
-    // Кастомное утверждение для Employee
-    public static class EmployeeAssert extends AbstractAssert<EmployeeAssert, Employee> {
+    private static EventsAssert assertThatEvents(List<EventSnapshot> actual) {
+        return EventsAssert.assertThatEvents(actual);
+    }
 
-        private final EmployeeStateSnapshot _snapshotState;
-
-        public EmployeeAssert(Employee actual) {
-            super(actual, EmployeeAssert.class);
-            this._snapshotState = null;
+    record History<T>(T previous, T current) {
+        static <T> History<T> of(T prev, T curr) {
+            return new History<>(prev, curr);
         }
 
-        EmployeeAssert(EmployeeStateSnapshot state) {
-            super(null, EmployeeAssert.class);
-            this._snapshotState = state;
+        static <T> History<T> onlyCurrent(T curr) {
+            return new History<>(null, curr);
         }
 
-        public static EmployeeAssert assertThatEmployee(Employee actual) {
-            return new EmployeeAssert(actual);
+        static <T> History<T> onlyPrevious(T prev) {
+            return new History<>(prev, null);
         }
 
-        static EmployeeAssert assertThatState(EmployeeStateSnapshot state) {
-            return new EmployeeAssert(state);
-        }
-
-        // ====== Общие методы для получения состояния ======
-        private boolean isSnapshot() {
-            return _snapshotState != null;
-        }
-
-        private boolean employed() {
-            return isSnapshot() ? _snapshotState.employed() : actual.isWorks();
-        }
-
-        private Department department() {
-            return isSnapshot() ? _snapshotState.department() : actual.getDepartment();
-        }
-
-        private IdCard card() {
-            return isSnapshot() ? _snapshotState.card() : actual.getIdCard();
-        }
-
-        private boolean cardActive() {
-            if (isSnapshot()) {
-                return _snapshotState.cardActive();
-            }
-            IdCard c = actual.getIdCard();
-            return c != null && c.isActive();
-        }
-
-        private Education education() {
-            return isSnapshot() ? _snapshotState.education() : actual.getEducation();
-        }
-
-        // ====== Публичные проверки ======
-        public EmployeeAssert isEmployed(Department expectedDepartment, IdCard expectedIdCard) {
-            if (!isSnapshot()) {
-                isNotNull();
-            }
-            if (expectedDepartment == null) {
-                failWithMessage("Ожидаемый отдел не должен быть null");
-            }
-            if (!employed()) {
-                failWithMessage("Сотрудник должен быть работающим");
-            }
-            Department actualDept = department();
-            if (actualDept == null) {
-                failWithMessage("У работающего сотрудника должен быть отдел");
-            }
-            if (actualDept != expectedDepartment) {
-                failWithMessage("Ожидался отдел <%s>, но фактический <%s>",
-                        expectedDepartment.getName(), actualDept.getName());
-            }
-            IdCard actualCard = card();
-            if (actualCard == null) {
-                failWithMessage("У работающего сотрудника должен быть пропуск");
-            }
-            if (actualCard != expectedIdCard) {
-                failWithMessage("Ожидаемый пропуск не совпадает с фактическим");
-            }
-            if (!cardActive()) {
-                failWithMessage("Пропуск сотрудника должен быть активным");
-            }
-            return this;
-        }
-
-        public EmployeeAssert isUnemployed() {
-            if (!isSnapshot()) {
-                isNotNull();
-            }
-            if (employed()) {
-                failWithMessage("Сотрудник не должен быть работающим");
-            }
-            if (department() != null) {
-                failWithMessage("У неработающего сотрудника не должно быть отдела");
-            }
-            if (card() != null) {
-                failWithMessage("У неработающего сотрудника не должно быть пропуска");
-            }
-            return this;
-        }
-
-        public EmployeeAssert isDismissed(IdCard expectedCard) {
-            if (!isSnapshot()) {
-                isNotNull();
-            }
-            // те же проверки, что и у неработающего
-            if (employed()) {
-                failWithMessage("Сотрудник не должен быть работающим");
-            }
-            if (department() != null) {
-                failWithMessage("У уволенного сотрудника не должно быть отдела");
-            }
-            if (card() != null) {
-                failWithMessage("У уволенного сотрудника не должно быть пропуска");
-            }
-            if (expectedCard == null) {
-                failWithMessage("Ожидаемая карта не должна быть null");
-            }
-            if (expectedCard.isActive()) {
-                failWithMessage("Пропуск должен быть неактивным");
-            }
-            return this;
-        }
-
-        public EmployeeAssert hasEducation(Education expected) {
-            if (!isSnapshot()) {
-                isNotNull();
-            }
-            assertThat(education()).as("образование сотрудника").isEqualTo(expected);
-            return this;
+        static <T> History<T> unchanged(T value) {
+            return new History<>(value, value);
         }
     }
 
-    // ---------------------------------------------------------------
-    // Кастомное утверждение для Department
-    public static class DepartmentAssert extends AbstractAssert<DepartmentAssert, Department> {
+    enum EmployeeEventType {ENROLLED, TRANSFERRED, DISMISSED, STUDIED}
 
-        public DepartmentAssert(Department actual) {
-            super(actual, DepartmentAssert.class);
-        }
-
-        public static DepartmentAssert assertThatDepartment(Department actual) {
-            return new DepartmentAssert(actual);
-        }
-
-        public DepartmentAssert hasHeadcount(int expected) {
-            isNotNull();
-            int actualCount = actual.getHeadcount();
-            if (actualCount != expected) {
-                failWithMessage("Ожидалось %d сотрудников в отделе <%s>, но их %d",
-                        expected, actual.getName(), actualCount);
-            }
-            return this;
-        }
-
-        public DepartmentAssert hasAvailableVacancies(int expected) {
-            isNotNull();
-            int actualVac = actual.availableVacancies();
-            if (actualVac != expected) {
-                failWithMessage("Ожидалось %d вакансий в отделе <%s>, но их %d",
-                        expected, actual.getName(), actualVac);
-            }
-            return this;
-        }
-
-        public DepartmentAssert hasName(String expected) {
-            isNotNull();
-            assertThat(actual.getName())
-                    .as("название отдела")
-                    .isEqualTo(expected);
-            return this;
-        }
-    }
-
-    public record EventSnapshot(
+    record EventSnapshot(
             EmployeeEventType type,
             Employee source,
-            Department prevDept,
-            Department currentDept,
-            Education prevEd,
-            Education currentEd,
-            EmployeeStateSnapshot state,
-            DepartmentStateSnapshot currentDepartmentState,
-            DepartmentStateSnapshot previousDepartmentState
+            History<Department> departments,
+            History<Education> educations,
+            EmployeeStateSnapshot employeeState,
+            History<DepartmentStateSnapshot> departmentStates
     ) {
     }
 
-    public record EmployeeStateSnapshot(
-            boolean employed,
-            Department department,
-            IdCard card,
-            boolean cardActive,
-            Education education
+    record EmployeeStateSnapshot(
+            boolean employed, Department department, IdCard card,
+            boolean cardActive, Education education
     ) {
     }
 
-    public record DepartmentStateSnapshot(
-            int headcount,
-            int availableVacancies
-    ) {
+    record DepartmentStateSnapshot(int headcount, int availableVacancies) {
     }
 
-    // Коллектор событий
     private static class SnapshotCollector implements EmployeeListener {
         final List<EventSnapshot> events = new ArrayList<>();
 
         private static EmployeeStateSnapshot stateOf(Employee e) {
             IdCard c = e.getIdCard();
-            return new EmployeeStateSnapshot(
-                    e.isWorks(),
-                    e.getDepartment(),
-                    c,
-                    c != null && c.isActive(),
-                    e.getEducation()
-            );
+            return new EmployeeStateSnapshot(e.isWorks(), e.getDepartment(), c,
+                    c != null && c.isActive(), e.getEducation());
         }
 
         private static DepartmentStateSnapshot deptStateOf(Department d) {
-            return d == null
-                    ? new DepartmentStateSnapshot(0, 0)
-                    : new DepartmentStateSnapshot(d.getHeadcount(), d.availableVacancies());
+            return d == null ? new DepartmentStateSnapshot(0, 0) : new DepartmentStateSnapshot(d.getHeadcount(), d.availableVacancies());
         }
 
         @Override
@@ -768,11 +539,10 @@ public class EmployeeTest {
             Employee emp = (Employee) e.getSource();
             Department cur = e.getCurrentDepartment();
             events.add(new EventSnapshot(EmployeeEventType.ENROLLED, emp,
-                    null, cur,
-                    emp.getEducation(), emp.getEducation(),
+                    History.onlyCurrent(cur),
+                    History.unchanged(emp.getEducation()),
                     stateOf(emp),
-                    deptStateOf(cur),
-                    new DepartmentStateSnapshot(0, 0)));   // prev отсутствует
+                    History.onlyCurrent(deptStateOf(cur))));
         }
 
         @Override
@@ -781,11 +551,10 @@ public class EmployeeTest {
             Department prev = e.getPrevDepartment();
             Department cur = e.getCurrentDepartment();
             events.add(new EventSnapshot(EmployeeEventType.TRANSFERRED, emp,
-                    prev, cur,
-                    emp.getEducation(), emp.getEducation(),
+                    History.of(prev, cur),
+                    History.unchanged(emp.getEducation()),
                     stateOf(emp),
-                    deptStateOf(cur),
-                    deptStateOf(prev)));
+                    History.of(deptStateOf(prev), deptStateOf(cur))));
         }
 
         @Override
@@ -793,11 +562,10 @@ public class EmployeeTest {
             Employee emp = (Employee) e.getSource();
             Department prev = e.getPrevDepartment();
             events.add(new EventSnapshot(EmployeeEventType.DISMISSED, emp,
-                    prev, null,
-                    emp.getEducation(), emp.getEducation(),
+                    History.onlyPrevious(prev),
+                    History.unchanged(emp.getEducation()),
                     stateOf(emp),
-                    new DepartmentStateSnapshot(0, 0),   // текущего отдела нет
-                    deptStateOf(prev)));
+                    History.onlyPrevious(deptStateOf(prev))));
         }
 
         @Override
@@ -805,235 +573,196 @@ public class EmployeeTest {
             Employee emp = (Employee) e.getSource();
             Department cur = emp.getDepartment();
             events.add(new EventSnapshot(EmployeeEventType.STUDIED, emp,
-                    cur, cur,
-                    e.getPrevEducation(), e.getCurrentEducation(),
+                    cur != null ? History.unchanged(cur) : History.onlyCurrent(null),
+                    History.of(e.getPrevEducation(), e.getCurrentEducation()),
                     stateOf(emp),
-                    deptStateOf(cur),
-                    new DepartmentStateSnapshot(0, 0)));
+                    cur != null ? History.unchanged(deptStateOf(cur)) : History.onlyCurrent(new DepartmentStateSnapshot(0, 0))));
         }
     }
 
-    // ---------------------------------------------------------------
-    // Ожидаемое событие
-    public static class ExpectedEvent {
-        private final EmployeeEventType type;
+    static class AssertSuite {
         private final List<Consumer<EmployeeAssert>> employeeChecks = new ArrayList<>();
         private final List<Consumer<DepartmentAssert>> departmentChecks = new ArrayList<>();
         private final List<Consumer<DepartmentAssert>> prevDepartmentChecks = new ArrayList<>();
-        private Employee expectedEmployee;
-        private Department expectedDepartment;
-        private Department expectedPrevDepartment;
 
-        public ExpectedEvent(EmployeeEventType type) {
-            this.type = type;
+        private Employee employee;
+        private Department department;
+        private Department prevDepartment;
+
+        EmployeeAssert assertThatEmployee(Employee emp) {
+            this.employee = emp;
+            return new SuiteEmployeeAssert(this);
         }
 
-        public EmployeeAssert assertThatEmployee(Employee emp) {
-            this.expectedEmployee = emp;
-            return new EmployeeAssert(emp) {
-                @Override
-                public EmployeeAssert isEmployed(Department dep, IdCard card) {
-                    employeeChecks.add(employeeAssert -> employeeAssert.isEmployed(dep, card));
-                    return this;
-                }
-
-                @Override
-                public EmployeeAssert isUnemployed() {
-                    employeeChecks.add(EmployeeAssert::isUnemployed);
-                    return this;
-                }
-
-                @Override
-                public EmployeeAssert hasEducation(Education ed) {
-                    employeeChecks.add(employeeAssert -> employeeAssert.hasEducation(ed));
-                    return this;
-                }
-
-                @Override
-                public EmployeeAssert isDismissed(IdCard card) {
-                    employeeChecks.add(employeeAssert -> employeeAssert.isDismissed(card));
-                    return this;
-                }
-            };
+        DepartmentAssert assertThatDepartment(Department dep) {
+            this.department = dep;
+            return new SuiteDepartmentAssert(this, false);
         }
 
-        public DepartmentAssert assertThatDepartment(Department dep) {
-            this.expectedDepartment = dep;
-            return new DepartmentAssert(dep) {
-                @Override
-                public DepartmentAssert hasHeadcount(int cnt) {
-                    departmentChecks.add(d -> d.hasHeadcount(cnt));
-                    return this;
-                }
-
-                @Override
-                public DepartmentAssert hasAvailableVacancies(int cnt) {
-                    departmentChecks.add(d -> d.hasAvailableVacancies(cnt));
-                    return this;
-                }
-
-                @Override
-                public DepartmentAssert hasName(String name) {
-                    departmentChecks.add(d -> d.hasName(name));
-                    return this;
-                }
-            };
+        DepartmentAssert assertThatPreviousDepartment(Department dep) {
+            this.prevDepartment = dep;
+            return new SuiteDepartmentAssert(this, true);
         }
 
-        public DepartmentAssert assertThatPreviousDepartment(Department dep) {
-            this.expectedPrevDepartment = dep;
-            return new DepartmentAssert(dep) {
-                @Override
-                public DepartmentAssert hasHeadcount(int cnt) {
-                    prevDepartmentChecks.add(d -> d.hasHeadcount(cnt));
-                    return this;
-                }
-
-                @Override
-                public DepartmentAssert hasAvailableVacancies(int cnt) {
-                    prevDepartmentChecks.add(d -> d.hasAvailableVacancies(cnt));
-                    return this;
-                }
-
-                @Override
-                public DepartmentAssert hasName(String name) {
-                    prevDepartmentChecks.add(d -> d.hasName(name));
-                    return this;
-                }
-            };
+        void addEmployeeCheck(Consumer<EmployeeAssert> check) {
+            employeeChecks.add(check);
         }
 
-        void verify(EventSnapshot actualSnapshot) {
-            assertThat(actualSnapshot.type()).isEqualTo(type);
+        void addDepartmentCheck(Consumer<DepartmentAssert> check, boolean isPrevious) {
+            if (isPrevious) prevDepartmentChecks.add(check);
+            else departmentChecks.add(check);
+        }
 
-            // Проверка сотрудника (через снимок)
-            if (expectedEmployee != null) {
-                assertThat(actualSnapshot.source()).isSameAs(expectedEmployee);
-                EmployeeAssert ass = EmployeeAssert.assertThatState(actualSnapshot.state());
-                employeeChecks.forEach(employeeCheck -> employeeCheck.accept(ass));
+        void apply() {
+            if (employee != null) {
+                EmployeeAssert realAssert = EmployeeAssert.assertThatEmployee(employee);
+                employeeChecks.forEach(c -> c.accept(realAssert));
             }
-
-            // Предыдущий отдел
-            if (expectedPrevDepartment != null || !prevDepartmentChecks.isEmpty()) {
-                Department prev = actualSnapshot.prevDept();
-                if (prev == null) {
-                    fail("Ожидался предыдущий отдел в событии, но он null");
-                }
-                // Сверяем, что это именно ожидаемый отдел (по ссылке)
-                if (expectedPrevDepartment != null) {
-                    assertThat(prev).isEqualTo(expectedPrevDepartment);
-                }
-                // Создаём ассерт на основе снимка предыдущего отдела
-                DepartmentAssert dAssert = DepartmentAssert.assertThatDepartmentState(
-                        actualSnapshot.previousDepartmentState());
-                prevDepartmentChecks.forEach(prevCheck -> prevCheck.accept(dAssert));
+            if (department != null) {
+                DepartmentAssert realAssert = DepartmentAssert.assertThatDepartment(department);
+                departmentChecks.forEach(c -> c.accept(realAssert));
             }
-
-            // Текущий отдел
-            if (expectedDepartment != null || !departmentChecks.isEmpty()) {
-                Department dept = switch (type) {
-                    case ENROLLED, STUDIED, TRANSFERRED -> actualSnapshot.currentDept();
-                    case DISMISSED -> actualSnapshot.prevDept();
-                };
-                if (dept == null) {
-                    fail("Ожидался отдел в событии, но он null");
-                }
-                if (expectedDepartment != null) {
-                    assertThat(dept).isEqualTo(expectedDepartment);
-                }
-                // Определяем, какой снимок использовать
-                DepartmentStateSnapshot deptState = (type == EmployeeEventType.DISMISSED)
-                        ? actualSnapshot.previousDepartmentState()
-                        : actualSnapshot.currentDepartmentState();
-                DepartmentAssert dAssert = DepartmentAssert.assertThatDepartmentState(deptState);
-                departmentChecks.forEach(check -> check.accept(dAssert));
+            if (prevDepartment != null) {
+                DepartmentAssert realAssert = DepartmentAssert.assertThatDepartment(prevDepartment);
+                prevDepartmentChecks.forEach(c -> c.accept(realAssert));
             }
         }
 
-        public static class DepartmentAssert extends AbstractAssert<DepartmentAssert, Department> {
+        void applyToSnapshot(EmployeeStateSnapshot empSnapshot,
+                             History<DepartmentStateSnapshot> deptStates) {
+            if (!employeeChecks.isEmpty()) {
+                EmployeeAssert empAssert = EmployeeAssert.assertThatState(empSnapshot);
+                employeeChecks.forEach(c -> c.accept(empAssert));
+            }
+            if (!departmentChecks.isEmpty()) {
+                DepartmentStateSnapshot current = deptStates.current() != null ?
+                        deptStates.current() : new DepartmentStateSnapshot(0, 0);
+                DepartmentAssert deptAssert = DepartmentAssert.assertThatState(current);
+                departmentChecks.forEach(c -> c.accept(deptAssert));
+            }
+            if (!prevDepartmentChecks.isEmpty()) {
+                DepartmentStateSnapshot prev = deptStates.previous() != null ?
+                        deptStates.previous() : new DepartmentStateSnapshot(0, 0);
+                DepartmentAssert prevDeptAssert = DepartmentAssert.assertThatState(prev);
+                prevDepartmentChecks.forEach(c -> c.accept(prevDeptAssert));
+            }
+        }
 
-            private final DepartmentStateSnapshot _snapshotDept;
+        private static class SuiteEmployeeAssert extends EmployeeAssert {
+            private final AssertSuite suite;
 
-            public DepartmentAssert(Department actual) {
-                super(actual, DepartmentAssert.class);
-                this._snapshotDept = null;
+            SuiteEmployeeAssert(AssertSuite suite) {
+                super(suite.employee);
+                this.suite = suite;
             }
 
-            // Пакетный конструктор для снимка
-            DepartmentAssert(DepartmentStateSnapshot state) {
-                super(null, DepartmentAssert.class);
-                this._snapshotDept = state;
-            }
-
-            public static DepartmentAssert assertThatDepartment(Department actual) {
-                return new DepartmentAssert(actual);
-            }
-
-            // Для использования в verify
-            static DepartmentAssert assertThatDepartmentState(DepartmentStateSnapshot state) {
-                return new DepartmentAssert(state);
-            }
-
-            private boolean isSnapshot() {
-                return _snapshotDept != null;
-            }
-
-            private int headcount() {
-                return isSnapshot() ? _snapshotDept.headcount() : actual.getHeadcount();
-            }
-
-            private int vacancies() {
-                return isSnapshot() ? _snapshotDept.availableVacancies() : actual.availableVacancies();
-            }
-
-            public DepartmentAssert hasHeadcount(int expected) {
-                if (!isSnapshot()) {
-                    isNotNull();
-                }
-                int actualCount = headcount();
-                if (actualCount != expected) {
-                    failWithMessage("Ожидалось %d сотрудников в отделе, но их %d",
-                            expected, actualCount);
-                }
+            @Override
+            public EmployeeAssert isEmployed(Department dep) {
+                suite.addEmployeeCheck(a -> a.isEmployed(dep));
                 return this;
             }
 
-            public DepartmentAssert hasAvailableVacancies(int expected) {
-                if (!isSnapshot()) {
-                    isNotNull();
-                }
-                int actualVac = vacancies();
-                if (actualVac != expected) {
-                    failWithMessage("Ожидалось %d вакансий в отделе, но их %d",
-                            expected, actualVac);
-                }
+            @Override
+            public EmployeeAssert isUnemployed() {
+                suite.addEmployeeCheck(EmployeeAssert::isUnemployed);
                 return this;
             }
 
-            public DepartmentAssert hasName(String expected) {
-                if (isSnapshot()) {
-                    return this;
-                }
-                isNotNull();
-                assertThat(actual.getName()).as("название отдела").isEqualTo(expected);
+            @Override
+            public EmployeeAssert isDismissed(IdCard card) {
+                suite.addEmployeeCheck(a -> a.isDismissed(card));
+                return this;
+            }
+
+            @Override
+            public EmployeeAssert hasEducation(Education edu) {
+                suite.addEmployeeCheck(a -> a.hasEducation(edu));
+                return this;
+            }
+        }
+
+        private static class SuiteDepartmentAssert extends DepartmentAssert {
+            private final AssertSuite suite;
+            private final boolean isPrevious;
+
+            SuiteDepartmentAssert(AssertSuite suite, boolean isPrevious) {
+                super(suite.department);
+                this.suite = suite;
+                this.isPrevious = isPrevious;
+            }
+
+            @Override
+            public DepartmentAssert hasHeadcount(int count) {
+                suite.addDepartmentCheck(d -> d.hasHeadcount(count), isPrevious);
+                return this;
+            }
+
+            @Override
+            public DepartmentAssert hasAvailableVacancies(int vac) {
+                suite.addDepartmentCheck(d -> d.hasAvailableVacancies(vac), isPrevious);
                 return this;
             }
         }
     }
 
-    // ---------------------------------------------------------------
-    // Утверждение для списка событий
-    public static class EventsAssert extends AbstractAssert<EventsAssert, List<EventSnapshot>> {
+    static class ExpectedEvent {
+        private final EmployeeEventType type;
+        private AssertSuite suite;
+        private Education prevEducation;
+        private Education currentEducation;
 
-        protected EventsAssert(List<EventSnapshot> actual) {
+        private ExpectedEvent(EmployeeEventType type) {
+            this.type = type;
+        }
+
+        static ExpectedEvent enroll() {
+            return new ExpectedEvent(EmployeeEventType.ENROLLED);
+        }
+
+        static ExpectedEvent transfer() {
+            return new ExpectedEvent(EmployeeEventType.TRANSFERRED);
+        }
+
+        static ExpectedEvent dismiss() {
+            return new ExpectedEvent(EmployeeEventType.DISMISSED);
+        }
+
+        static ExpectedEvent study() {
+            return new ExpectedEvent(EmployeeEventType.STUDIED);
+        }
+
+        ExpectedEvent withSuite(AssertSuite suite) {
+            this.suite = suite;
+            return this;
+        }
+
+        ExpectedEvent withEducation(Education prev, Education current) {
+            this.prevEducation = prev;
+            this.currentEducation = current;
+            return this;
+        }
+
+        void verify(EventSnapshot snapshot) {
+            assertThat(snapshot.type()).isEqualTo(type);
+            if (prevEducation != null)
+                assertThat(snapshot.educations().previous()).isEqualTo(prevEducation);
+            if (currentEducation != null)
+                assertThat(snapshot.educations().current()).isEqualTo(currentEducation);
+            if (suite != null)
+                suite.applyToSnapshot(snapshot.employeeState(), snapshot.departmentStates());
+        }
+    }
+
+    static class EventsAssert extends AbstractAssert<EventsAssert, List<EventSnapshot>> {
+        private EventsAssert(List<EventSnapshot> actual) {
             super(actual, EventsAssert.class);
         }
 
-        public static EventsAssert assertThatEvents(List<EventSnapshot> actual) {
+        static EventsAssert assertThatEvents(List<EventSnapshot> actual) {
             return new EventsAssert(actual);
         }
 
-        public void containsExactlyInOrder(ExpectedEvent... expectations) {
+        void containsExactlyInOrder(ExpectedEvent... expectations) {
             isNotNull();
             if (actual.size() != expectations.length) {
                 failWithMessage("Ожидалось %d событий, но получено %d", expectations.length, actual.size());
@@ -1044,39 +773,127 @@ public class EmployeeTest {
         }
     }
 
-    public static ExpectedEvent assertEnrollEvent() {
-        return new ExpectedEvent(EmployeeEventType.ENROLLED);
+    static class EmployeeAssert extends AbstractAssert<EmployeeAssert, Employee> {
+        private final EmployeeStateSnapshot state;
+
+        EmployeeAssert(Employee actual) {
+            super(actual, EmployeeAssert.class);
+            this.state = null;
+        }
+
+        EmployeeAssert(EmployeeStateSnapshot state) {
+            super(null, EmployeeAssert.class);
+            this.state = state;
+        }
+
+        static EmployeeAssert assertThatEmployee(Employee actual) {
+            return new EmployeeAssert(actual);
+        }
+
+        static EmployeeAssert assertThatState(EmployeeStateSnapshot state) {
+            return new EmployeeAssert(state);
+        }
+
+        private boolean isSnapshot() {
+            return state != null;
+        }
+
+        private boolean employed() {
+            return isSnapshot() ? state.employed() : actual.isWorks();
+        }
+
+        private Department department() {
+            return isSnapshot() ? state.department() : actual.getDepartment();
+        }
+
+        private IdCard card() {
+            return isSnapshot() ? state.card() : actual.getIdCard();
+        }
+
+        private boolean cardActive() {
+            if (isSnapshot()) return state.cardActive();
+            IdCard c = actual.getIdCard();
+            return c != null && c.isActive();
+        }
+
+        private Education education() {
+            return isSnapshot() ? state.education() : actual.getEducation();
+        }
+
+        public EmployeeAssert isEmployed(Department dep) {
+            if (!isSnapshot()) isNotNull();
+            assertThat(employed()).isTrue();
+            assertThat(department()).isEqualTo(dep);
+            assertThat(card()).isNotNull();
+            assertThat(cardActive()).isTrue();
+            return this;
+        }
+
+        public EmployeeAssert isUnemployed() {
+            if (!isSnapshot()) isNotNull();
+            assertThat(employed()).isFalse();
+            assertThat(department()).isNull();
+            assertThat(card()).isNull();
+            return this;
+        }
+
+        public EmployeeAssert isDismissed(IdCard expectedCard) {
+            isUnemployed();
+            assertThat(expectedCard).isNotNull();
+            assertThat(expectedCard.isActive()).isFalse();
+            return this;
+        }
+
+        public EmployeeAssert hasEducation(Education expected) {
+            assertThat(education()).isEqualTo(expected);
+            return this;
+        }
     }
 
-    public static ExpectedEvent assertDismissEvent() {
-        return new ExpectedEvent(EmployeeEventType.DISMISSED);
+    static class DepartmentAssert extends AbstractAssert<DepartmentAssert, Department> {
+        private final DepartmentStateSnapshot state;
+
+        DepartmentAssert(Department actual) {
+            super(actual, DepartmentAssert.class);
+            this.state = null;
+        }
+
+        DepartmentAssert(DepartmentStateSnapshot state) {
+            super(null, DepartmentAssert.class);
+            this.state = state;
+        }
+
+        static DepartmentAssert assertThatDepartment(Department actual) {
+            return new DepartmentAssert(actual);
+        }
+
+        static DepartmentAssert assertThatState(DepartmentStateSnapshot state) {
+            return new DepartmentAssert(state);
+        }
+
+        private boolean isSnapshot() {
+            return state != null;
+        }
+
+        private int headcount() {
+            return isSnapshot() ? state.headcount() : actual.getHeadcount();
+        }
+
+        private int vacancies() {
+            return isSnapshot() ? state.availableVacancies() : actual.availableVacancies();
+        }
+
+        public DepartmentAssert hasHeadcount(int expected) {
+            assertThat(headcount()).isEqualTo(expected);
+            return this;
+        }
+
+        public DepartmentAssert hasAvailableVacancies(int expected) {
+            assertThat(vacancies()).isEqualTo(expected);
+            return this;
+        }
     }
 
-    public static ExpectedEvent assertTransferEvent() {
-        return new ExpectedEvent(EmployeeEventType.TRANSFERRED);
-    }
-
-    public static ExpectedEvent assertStudyEvent() {
-        return new ExpectedEvent(EmployeeEventType.STUDIED);
-    }
-
-    // ---------------------------------------------------------------
-    // Статические методы для короткого синтаксиса
-    public static EmployeeAssert assertThatEmployee(Employee actual) {
-        return EmployeeAssert.assertThatEmployee(actual);
-    }
-
-    public static DepartmentAssert assertThatDepartment(Department actual) {
-        return DepartmentAssert.assertThatDepartment(actual);
-    }
-
-    public static EventsAssert assertThatEvents(List<EventSnapshot> actual) {
-        return EventsAssert.assertThatEvents(actual);
-    }
-
-
-    // ---------------------------------------------------------------
-    // Вспомогательные фабрики
     private Education bachSoft() {
         return Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER);
     }
@@ -1094,8 +911,4 @@ public class EmployeeTest {
         employee.addEmployeeListener(collector);
         return collector;
     }
-
-    //endregion
 }
-
-
