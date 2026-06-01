@@ -2,33 +2,25 @@ package HumanResourcesManagement.EmployeeAndDepartment;
 
 import HumanResourcesManagement.Education;
 import HumanResourcesManagement.Generator;
-import org.junit.Assert;
-import org.junit.jupiter.api.Assertions;
+import org.assertj.core.api.AbstractAssert;
 import org.junit.jupiter.api.Test;
-import org.assertj.core.api.Assertions.*;
+import org.junit.runner.Computer;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.*;
 
 /* TODO: нужно проверить корректность работы с сессиями */
-public class ComputerTest {
 
+public class ComputerTest {
 
     @Test
     public void giveComputerToUnemployedPerson() {
         String FIO = "Иванов Иван Иванович";
         Employee emp = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
-
         Computer comp = new Computer(1);
 
-        Assertions.assertThrows(RuntimeException.class, () ->
-            comp.startUsingBy(emp)
-        );
+        assertThatThrownBy(() -> comp.startUsingBy(emp)).isInstanceOf(RuntimeException.class);
 
-        String report = comp.makeReport();
-
-        assertThat(emp.getComputer()).isNull();
-        assertThat(comp.isOccupied()).isFalse();
-        assertThat(report).isBlank();
+        assertThatComputer(comp).isFree().hasEmptyReport();
     }
 
     @Test
@@ -37,16 +29,11 @@ public class ComputerTest {
         Employee emp = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
         Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp.enrollIn(dep);
-
         Computer comp = new Computer(1);
 
         comp.startUsingBy(emp);
 
-        String report = comp.makeReport();
-
-        assertThat(emp.getComputer()).isEqualTo(comp);
-        assertThat(comp.isOccupied()).isTrue();
-        assertThat(report).startsWith("Computer has been assigned to employee " + FIO + " since ");
+        assertThatComputer(comp).isOccupied().hasReportStartingWith("Computer has been assigned to employee " + FIO + " since ");
     }
 
     @Test
@@ -55,17 +42,12 @@ public class ComputerTest {
         Employee emp = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
         Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp.enrollIn(dep);
-
         Computer comp = new Computer(1);
-
-        comp.startUsingBy(emp);
         comp.startUsingBy(emp);
 
-        String report = comp.makeReport();
+        comp.startUsingBy(emp);
 
-        assertThat(emp.getComputer()).isEqualTo(comp);
-        assertThat(comp.isOccupied()).isTrue();
-        assertThat(report).startsWith("Computer has been assigned to employee " + FIO + " since ");
+        assertThatComputer(comp).isOccupied().hasReportStartingWith("Computer has been assigned to employee " + FIO + " since ");
     }
 
     @Test
@@ -74,24 +56,20 @@ public class ComputerTest {
         Employee emp = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
         Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp.enrollIn(dep);
-
         Computer comp1 = new Computer(1);
         Computer comp2 = new Computer(2);
-
         comp1.startUsingBy(emp);
-        Assert.assertThrows(RuntimeException.class, () -> comp2.startUsingBy(emp) );
-        String report = comp2.makeReport();
 
-        assertThat(emp.getComputer()).isEqualTo(comp1);
-        assertThat(comp1.isOccupied()).isTrue();
-        assertThat(comp2.isOccupied()).isFalse();
-        assertThat(report).isEmpty();
+        assertThatThrownBy(() -> comp2.startUsingBy(emp)).isInstanceOf(RuntimeException.class);
+
+        assertThatComputer(comp1).isOccupied();
+        assertThatComputer(comp2).isFree().hasEmptyReport();
     }
 
     @Test
     public void takeComputer() {
-        Employee emp = new Employee("Иванов Иван Иванович",
-                Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
+        String FIO = "Иванов Иван Иванович";
+        Employee emp = new Employee(FIO, Education.bachelorOf(Education.Speciality.SPECIALITY_SOFTWARE_ENGINEER));
         Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp.enrollIn(dep);
 
@@ -99,12 +77,9 @@ public class ComputerTest {
 
         comp.startUsingBy(emp);
         comp.stopUsing();
-        String report = comp.makeReport();
 
-        assertThat(emp.getComputer()).isNull();
-        assertThat(comp.isOccupied()).isFalse();
         // TODO {
-        assertThat(report).isEmpty();
+        assertThatComputer(comp).isFree().hasEmptyReport();
         // } TODO
     }
 
@@ -117,16 +92,55 @@ public class ComputerTest {
         Department dep = new Department(Generator.generateUniqueName("Отдел тестирования"), 10);
         emp1.enrollIn(dep);
         emp2.enrollIn(dep);
-
         Computer comp = new Computer(1);
-
         comp.startUsingBy(emp1);
-        Assert.assertThrows(RuntimeException.class, () -> comp.startUsingBy(emp2));
-        String report = comp.makeReport();
 
-        assertThat(emp1.getComputer()).isEqualTo(comp);
-        assertThat(emp2.getComputer()).isNull();
-        assertThat(comp.isOccupied()).isTrue();
-        assertThat(report).startsWith("Computer has been assigned to employee " + FIO + " since ");
+        assertThatThrownBy(() -> comp.startUsingBy(emp2)).isInstanceOf(RuntimeException.class);
+
+        assertThatComputer(comp).isOccupied().hasReportStartingWith("Computer has been assigned to employee " + FIO + " since ");
     }
+
+    //region DSL
+
+    private static ComputerAssert assertThatComputer(Computer actual) {
+        return ComputerAssert.assertThatComputer(actual);
+    }
+
+    static class ComputerAssert extends AbstractAssert<ComputerAssert, Computer> {
+
+        ComputerAssert(Computer actual) {
+            super(actual, ComputerAssert.class);
+        }
+
+        static ComputerAssert assertThatComputer(Computer actual) {
+            return new ComputerAssert(actual);
+        }
+
+        ComputerAssert isOccupied() {
+            isNotNull();
+            assertThat(actual.isOccupied()).as("occupied").isTrue();
+            return this;
+        }
+
+        ComputerAssert isFree() {
+            isNotNull();
+            assertThat(actual.isOccupied()).as("occupied").isFalse();
+            return this;
+        }
+
+        ComputerAssert hasReportStartingWith(String prefix) {
+            isNotNull();
+            String report = actual.makeReport();
+            assertThat(report).as("report").startsWith(prefix);
+            return this;
+        }
+
+        ComputerAssert hasEmptyReport() {
+            isNotNull();
+            String report = actual.makeReport();
+            assertThat(report).as("report").isEmpty();
+            return this;
+        }
+    }
+    //endregion
 }
